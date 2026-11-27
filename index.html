@@ -162,6 +162,9 @@ input::placeholder, textarea::placeholder { color: #6c6682; }
     hairColors: [["black", "Black", "#1f1d26"], ["brown", "Brown", "#6b4a2f"], ["blonde", "Blonde", "#e8c76a"], ["silver", "Silver", "#cdd3de"], ["white", "White", "#f5f5f7"], ["red", "Red", "#b83a32"], ["pink", "Pink", "#f08fb8"], ["blue", "Blue", "#4f83d8"], ["purple", "Purple", "#8f6bd8"], ["green", "Green", "#4a9a63"]],
     eyeColors: [["brown", "Brown", "#6a4228"], ["black", "Black", "#22212a"], ["blue", "Blue", "#4f83d8"], ["green", "Green", "#3d9a63"], ["amber", "Amber", "#cf8a28"], ["gray", "Gray", "#9aa3ad"], ["red", "Red", "#b83a32"], ["purple", "Purple", "#8f6bd8"]],
     details: ["Glasses", "Tattoo", "Scar"],
+    skinThemes: ["Casual", "Formal", "Uniform", "Sportswear", "Summer", "Winter", "Festival", "Halloween", "Fantasy", "Cyberpunk", "Traditional", "Holiday"],
+    accessories: ["Glasses", "Hat", "Jacket", "Cape", "Scarf", "Gloves", "Jewelry", "Mask", "Headphones", "Prop / weapon"],
+    outfitColors: [["black", "Black", "#1f1d26"], ["white", "White", "#f5f5f7"], ["gray", "Gray", "#8d93a0"], ["red", "Red", "#b83a32"], ["orange", "Orange", "#e0883a"], ["gold", "Gold", "#e8c76a"], ["green", "Green", "#4a9a63"], ["blue", "Blue", "#4f83d8"], ["navy", "Navy", "#24366b"], ["purple", "Purple", "#8f6bd8"], ["pink", "Pink", "#f08fb8"]],
     jobs: [
       ["Firefighter", "Rescue hero"], ["CEO", "Boardroom power"], ["Police officer", "Law and order"], ["Personal trainer", "Gym discipline"],
       ["Colonel", "Military command"], ["Nurse", "Gentle caregiver"], ["Doctor", "Calm under pressure"], ["Stripper", "Stage showman"],
@@ -172,16 +175,27 @@ input::placeholder, textarea::placeholder { color: #6c6682; }
     difficulty: [["easy", "Easy", "A warm-up fight"], ["normal", "Normal", "A fair challenge"], ["hard", "Hard", "Punishing"], ["nightmare", "Nightmare", "Final-boss pressure"]]
   };
 
-  var STEPS = [
-    ["Type", "Create your <em>boss</em>", "Start with the kind of character he is. Special traits are optional, he stays a normal guy either way."],
-    ["Body", "Pick his <em>body</em>", "Build and skin tone."],
-    ["Look", "Style his <em>look</em>", "Hair, eyes and distinctive details."],
-    ["World", "Set his <em>world</em>", "His job and personality tell players who he is before the fight starts."],
-    ["Battle", "Plan the <em>battle</em>", "Names, lines and the move players will remember."],
-    ["Send", "Review &amp; <em>send</em>", "Check the card, then send it to the creator."]
-  ];
+  var STEPDEFS = {
+    mode: ["Mode", "Choose what to <em>create</em>", "Make a brand-new character, or add a skin to a character you already created.", "mode"],
+    type: ["Type", "Create your <em>boss</em>", "Start with the kind of character he is. Special traits are optional, he stays a normal guy either way.", "type"],
+    body: ["Body", "Pick his <em>body</em>", "Build and skin tone.", "body"],
+    look: ["Look", "Style his <em>look</em>", "Hair, eyes and distinctive details.", "look"],
+    world: ["World", "Set his <em>world</em>", "His job and personality tell players who he is before the fight starts.", "world"],
+    battle: ["Battle", "Plan the <em>battle</em>", "Names, lines and the move players will remember.", "battle"],
+    base: ["Character", "Pick the <em>character</em>", "Which of your existing bosses is this skin for?", "base"],
+    skinlook: ["Skin", "Design the <em>skin</em>", "Name it, describe the outfit and say what changes.", "skinlook"],
+    send: ["Send", "Review &amp; <em>send</em>", "Check the card, then send it to the creator.", "send"]
+  };
+  var ORDER = {
+    "new": ["mode", "type", "body", "look", "world", "battle", "send"],
+    skin: ["mode", "base", "skinlook", "send"]
+  };
+  var VIEWIDX = { type: 0, body: 1, look: 2, world: 3, battle: 4, send: 5, mode: 6, base: 7, skinlook: 8 };
+  function curSteps() { return ORDER[S.mode === "skin" ? "skin" : "new"].map(function (id) { return STEPDEFS[id]; }); }
+
 
   var DEFAULTS = {
+    mode: "new", baseName: "", baseTitle: "", skinName: "", skinTheme: "Casual", outfit: "", outfitColor: "blue", accentColor: "pink", accessories: [], skinHairStyle: "Keep original", skinHairColor: "keep", skinEyeColor: "keep", skinChanges: "", skinLine: "",
     type: "male", trait: "human", body: "athletic", buildCustom: "", skin: "light",
     hairStyle: "Short", hairColor: "black", eyeColor: "brown", details: [], detailsCustom: "",
     job: "Firefighter", jobCustom: "", vibes: ["Protective"],
@@ -193,8 +207,8 @@ input::placeholder, textarea::placeholder { color: #6c6682; }
   var S = JSON.parse(JSON.stringify(DEFAULTS));
   var step = 0;
   var fmt = "text";
-  try { var saved = JSON.parse(localStorage.getItem(KEY) || "null"); if (saved && saved.s) { Object.assign(S, saved.s); step = Math.min(saved.step || 0, STEPS.length - 1); } } catch (e) {}
-  function persist() { try { localStorage.setItem(KEY, JSON.stringify({ s: S, step: step })); } catch (e) {} }
+  try { var saved = JSON.parse(localStorage.getItem(KEY) || "null"); if (saved && saved.s) { Object.assign(S, saved.s); step = saved.v ? (saved.step || 0) : 0; } } catch (e) {}
+  function persist() { try { localStorage.setItem(KEY, JSON.stringify({ v: 3, s: S, step: step })); } catch (e) {} }
 
   function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function find(list, id, i) { i = i || 0; for (var k = 0; k < list.length; k++) if (list[k][0] === id) return list[k]; return null; }
@@ -270,13 +284,11 @@ input::placeholder, textarea::placeholder { color: #6c6682; }
     },
     function () {
       var miss = missing();
-      var checks = [
-        ["Boss name", !!S.name.trim()], ["Patreon name", !!S.patreon.trim()], ["Tier selected", !!S.tier], ["Adult and usage permission ticked", !!S.consent]
-      ];
+      var checks = reviewChecks();
       return '<div class="row2">' + field("patreon", "Your Patreon name", { req: true, max: 60 }) + '</div>' +
         '<span class="label" style="margin-top:4px">Your tier <i style="color:var(--accent);font-style:normal">*</i></span>' + chips("tier", TIERS, false) + '<div style="height:20px"></div>' +
         field("notes", "Notes for the creator (optional)", { area: true, max: 400 }) +
-        '<label class="check"><input type="checkbox" id="f-consent" data-c="consent"' + (S.consent ? " checked" : "") + '><span>I am a Patreon member, this character is an adult (18+) and my own idea, and I allow it to be used in ' + esc(CONFIG.game) + ' Boss Rush.</span></label>' +
+        '<label class="check"><input type="checkbox" id="f-consent" data-c="consent"' + (S.consent ? " checked" : "") + '><span>' + (S.mode === "skin" ? "I am a Patreon member, this skin is for a character I already created, it stays an adult (18+) design and my own idea, and I allow it to be used in " : "I am a Patreon member, this character is an adult (18+) and my own idea, and I allow it to be used in ") + esc(CONFIG.game) + ' Boss Rush.</span></label>' +
         '<ul class="review-list" id="checks">' + checkHtml(checks) + '</ul>' +
         '<div class="tabs"><button type="button" class="btn ' + (fmt === "text" ? "primary" : "") + '" data-fmt="text">Readable text</button><button type="button" class="btn ' + (fmt === "json" ? "primary" : "") + '" data-fmt="json">JSON</button></div>' +
         '<textarea class="code" id="out" readonly aria-label="Submission code">' + esc(buildOut()) + '</textarea>' +
@@ -287,12 +299,68 @@ input::placeholder, textarea::placeholder { color: #6c6682; }
         '<p class="note">' + (CONFIG.submitUrl ? "Copy the submission, then open the link and paste it into your message." : "Copy the submission and paste it into a Patreon message to the creator.") + ' Your progress is saved in this browser until you start over.</p>';
     }
   ];
+  function keepList(l) { return [["keep", "Keep original", "repeating-linear-gradient(45deg,#2a2736 0 6px,#17151f 6px 12px)"]].concat(l); }
+  VIEWS.push(
+    function () {
+      return '<span class="label">What do you want to make?</span>' +
+        cards("mode", [["new", "New character", "Build a brand-new boss from scratch"], ["skin", "New skin", "Make an outfit / skin for a character you already created"]]) +
+        '<p class="note">Skins are only for characters you have already submitted. Every character and skin must stay adult (18+).</p>';
+    },
+    function () {
+      return '<div class="row2">' + field("baseName", "Existing boss name", { req: true, ph: "e.g. Kaizer Blaze", max: 40 }) + field("baseTitle", "His title (optional)", { ph: "e.g. The Last Flame of Station 9", max: 60 }) + '</div>' +
+        '<p class="note">Use the exact name you used when you first submitted him, so the creator can match the skin to the right character.</p>';
+    },
+    function () {
+      return '<div class="row2">' + field("skinName", "Skin name", { req: true, ph: "e.g. Winter Festival Kaizer", max: 50 }) + '</div>' +
+        '<span class="label">Theme</span>' + chips("skinTheme", DATA.skinThemes, false) +
+        '<div style="margin-top:16px">' + field("outfit", "Outfit description", { req: true, area: true, ph: "Describe the clothes and style in detail, e.g. long navy coat, white scarf, fur collar, black boots", max: 400 }) + '</div>' +
+        '<span class="label">Main outfit color</span>' + swatches("outfitColor", DATA.outfitColors) +
+        '<span class="label">Accent color</span>' + swatches("accentColor", DATA.outfitColors) +
+        '<span class="label">Accessories</span>' + chips("accessories", DATA.accessories, true) +
+        '<span class="label">Hair style (optional change)</span>' + chips("skinHairStyle", ["Keep original"].concat(DATA.hairStyles), false) +
+        '<span class="label">Hair color (optional change)</span>' + swatches("skinHairColor", keepList(DATA.hairColors)) +
+        '<span class="label">Eye color (optional change)</span>' + swatches("skinEyeColor", keepList(DATA.eyeColors)) +
+        '<div style="margin-top:16px">' + field("skinChanges", "Other changes (optional)", { ph: "e.g. new tattoo, glasses removed", max: 160 }) + '</div>' +
+        field("skinLine", "Skin intro line (optional)", { ph: "A new line he says when wearing this skin", max: 140 });
+    }
+  );
 
   function checkHtml(checks) { return checks.map(function (c) { return '<li><span class="' + (c[1] ? "ok" : "no") + '">' + (c[1] ? "✓" : "○") + '</span>' + esc(c[0]) + '</li>'; }).join(""); }
-  function missing() { return !S.name.trim() || !S.patreon.trim() || !S.tier || !S.consent; }
+  function reviewChecks() {
+    if (S.mode === "skin") return [["Existing boss name", !!S.baseName.trim()], ["Skin name", !!S.skinName.trim()], ["Outfit described", !!S.outfit.trim()], ["Patreon name", !!S.patreon.trim()], ["Tier selected", !!S.tier], ["Adult and usage permission ticked", !!S.consent]];
+    return [["Boss name", !!S.name.trim()], ["Patreon name", !!S.patreon.trim()], ["Tier selected", !!S.tier], ["Adult and usage permission ticked", !!S.consent]];
+  }
+  function missing() { return reviewChecks().some(function (c) { return !c[1]; }); }
 
   function jobName() { return S.jobCustom.trim() || S.job; }
-  function payload() {
+  function payload() { return S.mode === "skin" ? payloadSkin() : payloadNew(); }
+  function payloadSkin() {
+    return {
+      game: CONFIG.game, mode: "Boss Rush", submission_type: "skin",
+      patreon: S.patreon.trim(), tier: S.tier,
+      base_character: { name: S.baseName.trim(), title: S.baseTitle.trim() },
+      skin: {
+        name: S.skinName.trim(), theme: S.skinTheme, outfit: S.outfit.trim(),
+        outfit_color: label(DATA.outfitColors, S.outfitColor), accent_color: label(DATA.outfitColors, S.accentColor),
+        accessories: S.accessories, hair_style: S.skinHairStyle,
+        hair_color: label(keepList(DATA.hairColors), S.skinHairColor), eye_color: label(keepList(DATA.eyeColors), S.skinEyeColor),
+        other_changes: S.skinChanges.trim(), intro_line: S.skinLine.trim()
+      },
+      notes: S.notes.trim()
+    };
+  }
+  function skinText(p) {
+    var k = p.skin, L = [];
+    L.push("HEART CRUSH BOSS RUSH SKIN SUBMISSION", "");
+    L.push("Patreon: " + (p.patreon || "-"), "Tier: " + (p.tier || "-"));
+    L.push("", "FOR CHARACTER", "Name: " + (p.base_character.name || "-"), "Title: " + (p.base_character.title || "-"));
+    L.push("", "SKIN", "Name: " + (k.name || "-"), "Theme: " + k.theme, "Outfit: " + (k.outfit || "-"), "Colors: " + k.outfit_color + " / " + k.accent_color, "Accessories: " + (k.accessories.join(", ") || "none"));
+    L.push("", "CHANGES", "Hair style: " + k.hair_style, "Hair color: " + k.hair_color, "Eye color: " + k.eye_color, "Other: " + (k.other_changes || "none"));
+    if (k.intro_line) L.push("", "SKIN INTRO LINE", k.intro_line);
+    if (p.notes) L.push("", "NOTES", p.notes);
+    return L.join("\n");
+  }
+  function payloadNew() {
     return {
       game: CONFIG.game, mode: "Boss Rush",
       patreon: S.patreon.trim(), tier: S.tier,
@@ -309,6 +377,7 @@ input::placeholder, textarea::placeholder { color: #6c6682; }
   function buildOut() {
     var p = payload();
     if (fmt === "json") return JSON.stringify(p, null, 2);
+    if (S.mode === "skin") return skinText(p);
     var L = [];
     L.push("HEART CRUSH BOSS RUSH SUBMISSION", "");
     L.push("Patreon: " + (p.patreon || "-"), "Tier: " + (p.tier || "-"));
@@ -322,7 +391,25 @@ input::placeholder, textarea::placeholder { color: #6c6682; }
   }
 
   // ---- preview card ----
+  function renderSkinPreview() {
+    var c1 = (find(DATA.outfitColors, S.outfitColor) || [0, 0, "#444"])[2];
+    var c2 = (find(DATA.outfitColors, S.accentColor) || [0, 0, "#888"])[2];
+    var nm = S.skinName.trim(), base = S.baseName.trim();
+    var el = document.getElementById("preview");
+    el.innerHTML =
+      '<div class="art" style="background:linear-gradient(145deg,' + c1 + ' 0%,' + c2 + ' 100%)"><span class="el">Skin</span><span class="mono">' + esc((nm || base || "?").charAt(0).toUpperCase()) + '</span></div>' +
+      '<div class="cbody"><div class="cname">' + esc(nm || "Unnamed skin") + '</div><div class="ctitle">' + esc(base ? "for " + base : "") + '</div>' +
+      '<ul class="facts">' +
+      '<li><span>Theme</span><span>' + esc(S.skinTheme) + '</span></li>' +
+      '<li><span>Colors</span><span><span class="dots"><i style="background:' + c1 + '" title="Main"></i><i style="background:' + c2 + '" title="Accent"></i></span>' + esc(label(DATA.outfitColors, S.outfitColor)) + '</span></li>' +
+      '<li><span>Accessories</span><span>' + esc(S.accessories.join(", ") || "None") + '</span></li>' +
+      '<li><span>Hair</span><span>' + esc(S.skinHairStyle === "Keep original" && S.skinHairColor === "keep" ? "Original" : S.skinHairStyle + ", " + label(keepList(DATA.hairColors), S.skinHairColor)) + '</span></li>' +
+      '<li><span>Eyes</span><span>' + esc(label(keepList(DATA.eyeColors), S.skinEyeColor)) + '</span></li>' +
+      '</ul>' +
+      (S.outfit.trim() ? '<p class="quote">' + esc(S.outfit.trim()) + '</p>' : '') + '</div>';
+  }
   function renderPreview() {
+    if (S.mode === "skin") return renderSkinPreview();
     var hair = (find(DATA.hairColors, S.hairColor) || [0, 0, "#444"])[2];
     var eye = (find(DATA.eyeColors, S.eyeColor) || [0, 0, "#444"])[2];
     var skin = (find(DATA.skins, S.skin) || [0, 0, "#ccc"])[2];
@@ -345,23 +432,24 @@ input::placeholder, textarea::placeholder { color: #6c6682; }
 
   // ---- render ----
   function renderStepper() {
-    document.getElementById("stepper").innerHTML = STEPS.map(function (s, i) {
+    document.getElementById("stepper").innerHTML = curSteps().map(function (s, i) {
       return '<button type="button" data-go="' + i + '" class="' + (i === step ? "cur" : i < step ? "done" : "") + '"' + (i === step ? ' aria-current="step"' : "") + '><span class="n">' + (i + 1) + '</span><span class="t">' + s[0] + '</span></button>';
     }).join("");
   }
   function render(focusTop) {
-    var s = STEPS[step];
+    step = Math.min(step, curSteps().length - 1);
+    var s = curSteps()[step];
     document.getElementById("main").innerHTML =
-      '<h1>' + s[1] + '</h1><p class="lead">' + s[2] + '</p><div id="view">' + VIEWS[step]() + '</div>' +
+      '<h1>' + s[1] + '</h1><p class="lead">' + s[2] + '</p><div id="view">' + VIEWS[VIEWIDX[s[3]]]() + '</div>' +
       '<div class="nav"><button type="button" class="btn" data-nav="-1"' + (step === 0 ? " disabled" : "") + '>Back</button>' +
-      (step < STEPS.length - 1 ? '<button type="button" class="btn primary" data-nav="1">Next</button>' : "<span></span>") + '</div>';
+      (step < curSteps().length - 1 ? '<button type="button" class="btn primary" data-nav="1">Next</button>' : "<span></span>") + '</div>';
     renderStepper(); renderPreview(); persist();
     if (focusTop) { var h = document.querySelector("h1"); if (h && h.scrollIntoView) h.scrollIntoView({ block: "start", behavior: "smooth" }); }
   }
   function refreshReview() {
     var out = document.getElementById("out"); if (out) out.value = buildOut();
     var checks = document.getElementById("checks");
-    if (checks) checks.innerHTML = checkHtml([["Boss name", !!S.name.trim()], ["Patreon name", !!S.patreon.trim()], ["Tier selected", !!S.tier], ["Adult and usage permission ticked", !!S.consent]]);
+    if (checks) checks.innerHTML = checkHtml(reviewChecks());
     var c = document.getElementById("copy"); if (c) c.disabled = missing();
   }
 
@@ -369,7 +457,7 @@ input::placeholder, textarea::placeholder { color: #6c6682; }
   var main = document.getElementById("main");
   main.addEventListener("click", function (e) {
     var t = e.target.closest("button"); if (!t) return;
-    if (t.dataset.nav) { step = Math.max(0, Math.min(STEPS.length - 1, step + Number(t.dataset.nav))); render(true); return; }
+    if (t.dataset.nav) { step = Math.max(0, Math.min(curSteps().length - 1, step + Number(t.dataset.nav))); render(true); return; }
     if (t.dataset.fmt) { fmt = t.dataset.fmt; render(false); return; }
     if (t.id === "copy") { doCopy(); return; }
     if (t.id === "reset") {
@@ -389,6 +477,7 @@ input::placeholder, textarea::placeholder { color: #6c6682; }
         var nm = document.querySelector('.swname[data-for="' + k + '"]'); if (nm) nm.textContent = t.dataset.name || "";
         if (k === "job") { S.jobCustom = ""; var jc = document.getElementById("f-jobCustom"); if (jc) jc.value = ""; }
       }
+      if (k === "mode") renderStepper();
       renderPreview(); persist(); refreshReview();
     }
   });
